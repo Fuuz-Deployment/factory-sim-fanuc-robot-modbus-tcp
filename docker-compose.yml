@@ -1,16 +1,15 @@
-# FANUC R-30iB Plus robot (Modbus TCP). Runs alone:  docker compose -f apps/modbus-fanuc-robot/docker-compose.yml up -d --build   (from sims/)
-# or with every app:                                  docker compose up -d --build                                                (from sims/)
+# FANUC R-30iB Plus robot (Modbus TCP). Runs alone:  docker compose up -d --build   (from source, for development; the installer uses install/docker-compose.yml)
 #
 # On the plant-floor network the robot answers at 172.30.0.61:502, unit 1, like the real controller.
 # From this PC: localhost:5502 (Modbus) and http://localhost:7061 (config UI).
 
 services:
   modbus-fanuc-robot:
-    build: { context: ../.., dockerfile: apps/modbus-fanuc-robot/Dockerfile }
-    image: plant-sim/modbus-fanuc-robot:0.1.0
+    build: .
+    image: plant-sim-modbus-fanuc-robot:dev
     hostname: robot-r30ib
     environment:
-      SIM_ALLOWED_ORIGINS: ${SIM_ALLOWED_ORIGINS:-}   # core/API.md § Access
+      SIM_ALLOWED_ORIGINS: ${SIM_ALLOWED_ORIGINS:-}   # @fuuz-sims/sdk core/API.md § Access
       SIM_API_TOKEN: ${SIM_API_TOKEN:-}
       PRESET: ${MODBUS_FANUC_ROBOT_PRESET:-fanuc-r30ib-plus}
       DEVICE_NAME: ${MODBUS_FANUC_ROBOT_DEVICE_NAME:-}
