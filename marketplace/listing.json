@@ -30,7 +30,16 @@
         "body": "Factory Sim FANUC Robot (Modbus TCP) Package adds the devices, data flows and FANUC Robot Dashboard, already pointed at this simulator."
       }
     ],
-    "screenshots": []
+    "screenshots": [
+      {
+        "file": "images/photo-1.jpg",
+        "caption": "Reference photo: industrial robot arms working a production cell. Photo: Simon Kadula on Unsplash."
+      },
+      {
+        "file": "images/photo-2.jpg",
+        "caption": "Reference photo: a robot arm with a gripper picking parts. Photo: Akshat Sharma on Unsplash."
+      }
+    ]
   },
   "pricing": {
     "model": "free",
