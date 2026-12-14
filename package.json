@@ -1,6 +1,6 @@
 {
   "name": "factory-sim-fanuc-robot-modbus-tcp",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "private": true,
   "type": "module",
   "description": "FANUC R-30iB Plus robot controller simulator: the HMI-device (SNPX) Modbus TCP server, UOP handshake, pick-and-place cycle, FANUC alarms in ALM[] records.",
@@ -13,7 +13,7 @@
     "test": "node --test --test-reporter=spec \"test/*.test.mjs\""
   },
   "dependencies": {
-    "@fuuz-sims/sdk": "https://github.com/Fuuz-Deployment/factory-sim-sdk/releases/download/v1.0.4/fuuz-sims-sdk-1.0.4.tgz",
+    "@fuuz-sims/sdk": "https://github.com/Fuuz-Deployment/factory-sim-sdk/releases/download/v1.1.1/fuuz-sims-sdk-1.1.1.tgz",
     "modbus-serial": "8.0.25"
   },
   "repository": {
