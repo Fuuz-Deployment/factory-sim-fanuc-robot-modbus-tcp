@@ -4,29 +4,26 @@
 
 A FANUC R-30iB Plus robot controller (SNPX, Modbus TCP) running pick-and-place.
 
-This is the **FANUC robot (Modbus TCP)** simulator (`modbus-fanuc-robot`) of the [Factory Simulation Suite](https://github.com/Fuuz-Deployment/factory-simulation-suite). It runs in Docker on
-your own computer, speaks its native protocol on ports 7061, 5502, and has its own web page at http://localhost:7061
+This is the **FANUC robot (Modbus TCP)** simulator (`modbus-fanuc-robot`) of the [Factory Simulation Suite](https://github.com/Fuuz-Deployment/factory-simulation-suite). It runs on
+your own computer in the fuuz-sim app, speaks its native protocol on ports 7061, 5502, and has its own web page at http://localhost:7061
 to watch it run and inject faults. Nothing is installed into Fuuz from here: that is Part 2.
 
 ## How the two parts fit
 
 | | What it is | Where it runs | Marketplace listing |
 |---|---|---|---|
-| Part 1 | This simulator | Docker on your computer | [Factory Sim FANUC Robot (Modbus TCP)](https://marketplace.fuuz.com/apps/factory-sim-fanuc-robot-modbus-tcp) |
+| Part 1 | This simulator | Your computer, in the fuuz-sim app | [Factory Sim FANUC Robot (Modbus TCP)](https://marketplace.fuuz.com/apps/factory-sim-fanuc-robot-modbus-tcp) |
 | Part 2 | Its Fuuz package: 1 device, 6 device subscriptions, 3 data flows and 1 screen | Your Fuuz tenant | [Factory Sim FANUC Robot (Modbus TCP) Package](https://marketplace.fuuz.com/apps/factory-pkg-fanuc-robot-modbus-tcp) |
-| Suite | Installer, launch panel and the shared device gateway (`sims-gateway`) | Your computer | [Factory Simulation Suite](https://marketplace.fuuz.com/apps/factory-simulation-suite) |
+| Suite | The fuuz-sim app (setup wizard, dashboard, MCP server) and the shared device gateway (`sims-gateway`, in Docker) | Your computer | [Factory Simulation Suite](https://marketplace.fuuz.com/apps/factory-simulation-suite) |
 
-The suite's installer and launch panel install only the version Fuuz approved on this simulator's listing: the
-release has to come from the approved commit, and its Docker image is pinned by digest.
+The fuuz-sim app installs only the version Fuuz approved on this simulator's listing: the release has to come from
+the approved commit.
 
 ## Install the simulator
 
-- **Windows:** download [Install-FanucRobot.cmd](https://github.com/Fuuz-Deployment/factory-simulation-suite/releases/latest/download/Install-FanucRobot.cmd) and double-click it, or in PowerShell
-  `& ([scriptblock]::Create((irm https://github.com/Fuuz-Deployment/factory-simulation-suite/releases/latest/download/install.ps1))) -Sim modbus-fanuc-robot`.
-- **macOS or Linux:** `curl -fsSL https://github.com/Fuuz-Deployment/factory-simulation-suite/releases/latest/download/install.sh | bash -s -- modbus-fanuc-robot`
-
-The installer installs Docker if you don't have it (it asks first), starts the simulator and the shared device
-gateway, and opens the launch panel at http://localhost:7990. Open **FANUC Robot (Modbus TCP)** there, or go to http://localhost:7061.
+The fuuz-sim installer (Factory Simulation Suite) for Windows, macOS and Linux runs this simulator: pick
+**FANUC Robot (Modbus TCP)** in the setup wizard and turn it on in the dashboard. Its page is at http://localhost:7061. The
+installer is not released yet.
 
 ## Connect it to Fuuz (Part 2)
 
@@ -40,8 +37,9 @@ For development, demos and training, not for production use.
 
 ## The simulator's source
 
-This repo holds the simulator's source, tests and image build. See [SIMULATOR.md](SIMULATOR.md) for the
-device, its protocol and how to run it. A `vX.Y.Z` tag (matching `package.json`) runs the tests, pushes
-`ghcr.io/fuuz-deployment/plant-sim-modbus-fanuc-robot:X.Y.Z` and publishes the release that the Factory Simulation
-Suite installs once Fuuz approves the version on the marketplace. It is built on the
+This repo holds the simulator's source and tests. See [SIMULATOR.md](SIMULATOR.md) for the device, its protocol
+and how to run it from source. `install/sim.json` tells the fuuz-sim app its ports, the environment it starts it
+with and its Fuuz package. Running the `sim` workflow on main with **release** ticked (or a `vX.Y.Z` tag matching
+`package.json`) runs the tests and publishes the release (its `sim.json` and the Fuuz package) that the fuuz-sim app
+installs once Fuuz approves the version on the marketplace. It is built on the
 [Factory Simulation Suite SDK](https://github.com/Fuuz-Deployment/factory-sim-sdk).

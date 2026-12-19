@@ -11,5 +11,19 @@
   "needs": [],
   "bundles": [
     "discrete"
-  ]
+  ],
+  "env": {
+    "PRESET": "fanuc-r30ib-plus",
+    "PROTOCOL_PORT": "5502",
+    "ADVERTISE_HOST": "localhost",
+    "ADVERTISE_PORT": "5502"
+  },
+  "fuuz": {
+    "package": "Plant Sim FANUC Robot (Modbus TCP)",
+    "packageVersion": "1.3.3",
+    "dashboardRoute": "/simsRobot/plantSimFanucRobotDashboard",
+    "devices": [
+      "simsRobotModbus"
+    ]
+  }
 }
