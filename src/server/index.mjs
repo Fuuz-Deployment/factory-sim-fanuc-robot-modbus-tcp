@@ -12,11 +12,14 @@
  *   FC 15/16 write multiple coils / registers (qty 1..1968 / 1..123)
  *   anything else → exception 01 (FANUC lists only these eight; no FC 23, 43, 08)
  * Exceptions: 01 illegal function, 02 illegal address (beyond 65535, or unmapped when
- * settings.unmapped = 'exception'), 03 bad quantity / malformed PDU, 04 injected device failure.
+ * settings.unmapped = 'exception', a write to part of a 32-bit value when settings.partialWrite = 'exception'),
+ * 03 bad quantity / malformed PDU / a float that is not finite, 04 injected device failure.
+ * Multi-register writes are all or none (map.mjs); rejected writes are logged rate-limited (rejects.mjs).
  */
 import net from 'node:net';
 import { AddressSpace, ModbusError } from '../map.mjs';
 import { LIMITS } from '../fanuc.mjs';
+import { RejectLog } from './rejects.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const FC_NAMES = { 1: 'Read Coils', 2: 'Read Discrete Inputs', 3: 'Read Holding Registers', 4: 'Read Input Registers', 5: 'Write Single Coil', 6: 'Write Single Register', 15: 'Write Multiple Coils', 16: 'Write Multiple Registers' };
@@ -28,6 +31,7 @@ export async function startServer(sim, { port = +(process.env.PROTOCOL_PORT || 5
   let server = null;
   const conns = new Map();          /* socket -> client handle, insertion order = age */
   let lastPrio = 0;
+  const rejects = new RejectLog(sim);
 
   /* keep the address space and the robot in step with the config */
   const rebuild = () => { space = new AddressSpace(sim, robot()); };
@@ -147,7 +151,10 @@ export async function startServer(sim, { port = +(process.env.PROTOCOL_PORT || 5
         default: return exc(fc, 1, 'function not supported by the R-30iB HMI device');
       }
     } catch (e) {
-      if (e instanceof ModbusError) { return exc(fc, e.code, e.message); }
+      if (e instanceof ModbusError) {
+        if ([5, 6, 15, 16].includes(fc)) { rejects.record(`FC${fc} ${fc === 5 || fc === 15 ? 'coil' : 'holding register'} ${e.address ?? pdu.readUInt16BE(1)} exception ${String(e.code).padStart(2, '0')}`, e.message); }
+        return exc(fc, e.code, e.message);
+      }
       sim.log.add({ dir: 'error', client: client.id, summary: 'internal error: ' + e.message });
       return exc(fc, 4, e.message);
     }
@@ -235,7 +242,9 @@ export async function startServer(sim, { port = +(process.env.PROTOCOL_PORT || 5
   console.log(`[${sim.app.id}] Modbus TCP on ${host}:${port}`);
   return {
     get port() { return port; },
+    rejects,
     close: async () => {
+      rejects.stop();
       sim.off('link', onLink); sim.off('structure', onStructure); sim.off('settings', onSettings); sim.off('values', onValues); sim.off('alarm', onAlarm);
       await close();
     }

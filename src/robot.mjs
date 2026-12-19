@@ -18,7 +18,7 @@
 import { UI, UO, PRG_STATUS, SEVERITY, severityEffect, parseCode } from './fanuc.mjs';
 
 export const SETTINGS_DEFAULTS = {
-  wordOrder: 'lowFirst', unitIdPolicy: 'any', unitId: 1, numModbus: 2, idleTimeoutS: 0, unmapped: 'zero',
+  wordOrder: 'lowFirst', unitIdPolicy: 'any', unitId: 1, numModbus: 2, idleTimeoutS: 0, unmapped: 'zero', partialWrite: 'merge',
   uopSource: 'flags', doutMap: { 2: 4, 4: 6, 5: 5, 6: 3 }, minPulseMs: 0, snackPulseMs: 300,
   remote: true, mode: 'AUTO', tpEnabled: false, startForContinueOnly: false, pnsBase: 0,
   autoRun: true, cycleTimeS: 8, rejectRate: 0.03, snpxAsg: []
