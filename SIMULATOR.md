@@ -5,15 +5,24 @@ options, running a pick-and-place program. A Modbus client sees FANUC's fixed ta
 `$SNPX_ASG` holding-register map, the UOP handshake and FANUC alarm records. What it implements:
 [PROTOCOL.md](PROTOCOL.md). Client checklist: [ACCEPTANCE.md](ACCEPTANCE.md).
 
-| | Container | Host (compose) | Plant-floor |
-|---|---|---|---|
-| Modbus TCP | 502 | 5502 | 172.30.0.61:502, unit 1 |
-| Config UI + API | 8080 | 7061 | |
+| | Port (fuuz-sim app) | Env var (default from source) |
+|---|---|---|
+| Modbus TCP | 5502, unit 1 | `PROTOCOL_PORT` (502) |
+| Config UI + API | 7061 | `UI_PORT` (8080) |
+
+The fuuz-sim app starts it with the environment in [install/sim.json](install/sim.json). The Fuuz device gateway
+(`sims-gateway`, in Docker) reaches it at `host.docker.internal:5502`.
+
+Run from source (Node.js 22 or later):
 
 ```
-node src/main.mjs                       # PROTOCOL_PORT=502 needs admin on Linux; use PROTOCOL_PORT=5502 natively
-npm test                                # 17 tests over Modbus with modbus-serial's client (+1 pymodbus test if installed)
+npm ci
+UI_PORT=7061 PROTOCOL_PORT=5502 npm start   # node src/main.mjs; PRESET defaults to fanuc-r30ib-plus; port 502 needs admin on Linux
+npm test                                    # 17 tests over Modbus with modbus-serial's client (+1 pymodbus test if installed)
 ```
+
+Other env vars: `PRESET`, `DEVICE_NAME`, `TIME_FACTOR`, `SEED`, `STATE_FILE` (default `.data/config.json`),
+`ADVERTISE_HOST` / `ADVERTISE_PORT` (what the Device page shows clients to use).
 
 ## Address map (0-based wire addresses; FANUC, Kepware and Ignition count from 1)
 

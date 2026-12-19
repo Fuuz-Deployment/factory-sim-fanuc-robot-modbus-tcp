@@ -11,8 +11,8 @@ addresses below are 0-based wire addresses (clients that count from 1 add 1).
 
 | Port | Use |
 |---|---|
-| TCP 502 (`PROTOCOL_PORT`; 5502 on the host in compose) | Modbus TCP |
-| HTTP 8080 | sim-core config UI and API |
+| TCP 502 (`PROTOCOL_PORT`; 5502 in the fuuz-sim app) | Modbus TCP |
+| HTTP 8080 (`UI_PORT`; 7061 in the fuuz-sim app) | sim-core config UI and API |
 
 - MBAP: protocol id must be 0 and length 2..254, otherwise the connection is closed. Requests on
   one connection are answered in order, each with its own transaction id; the unit id is echoed.
