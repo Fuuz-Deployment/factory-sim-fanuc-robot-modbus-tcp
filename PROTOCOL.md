@@ -113,12 +113,18 @@ facility × 1000 + number.
 | Situation | Answer |
 |---|---|
 | unsupported function code | exception 01 |
-| quantity out of range, bad byte count, wrong PDU length, coil value not FF00 / 0000 | exception 03 |
+| quantity out of range, bad byte count, wrong PDU length, coil value not FF00 / 0000, a float value that decodes to NaN or infinity | exception 03 |
+| write covering only one word of a 32-bit value (or part of a string) | merged with the current words; setting `partialWrite: exception` gives 02 |
 | start + quantity past 65535 | exception 02 |
 | unmapped address | reads 0 and writes are ignored (setting `unmapped: exception` gives 02) |
 | write to a read-only tag or variable | accepted, no effect |
 | injected protocol error, internal error | exception 04 |
 | any exception | also raises and clears alarm PRIO-490 (WARN), at most once a second |
+
+Writes (FC 05, 06, 15, 16) are all or none: every register of the request is checked and every value
+decoded and checked before anything is written, so a request answered with an exception changes nothing.
+Rejected writes are logged rate-limited: the first per register and exception code at once (protocol log
+and console), the rest as one summary line every 10 s.
 | power off | port closed |
 | comm loss / flap | connections dropped; refuse: new connections closed at once |
 | latency | every reply delayed |

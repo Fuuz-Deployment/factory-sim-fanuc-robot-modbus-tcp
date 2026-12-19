@@ -40,6 +40,7 @@ export const meta = {
     { key: 'numModbus', label: 'Connections ($NUM_MODBUS)', type: 'number', hint: 'When full, the oldest connection is closed' },
     { key: 'idleTimeoutS', label: 'Idle timeout (s)', type: 'number', hint: '0 = none' },
     { key: 'unmapped', label: 'Unmapped addresses', type: 'select', options: [{ value: 'zero', label: 'Read 0, writes ignored' }, { value: 'exception', label: 'Exception 02' }] },
+    { key: 'partialWrite', label: 'Write to part of a 32-bit value', type: 'select', options: [{ value: 'merge', label: 'Merge with the current words' }, { value: 'exception', label: 'Exception 02' }] },
     { key: 'uopSource', label: 'UOP inputs (UI) come from', type: 'select', options: [{ value: 'flags', label: 'F[1..18] coils 20000+ (UI on Rack 34)' }, { value: 'dout', label: 'DO coils (UI on Rack 0 memory I/O)' }, { value: 'none', label: 'Simulator UI only' }] },
     { key: 'minPulseMs', label: 'Minimum UOP pulse (ms)', type: 'number', hint: '0 = any; real cells pulse 200-250 ms' },
     { key: 'remote', label: 'Remote (SOP REMOTE)', type: 'bool' },
@@ -85,6 +86,7 @@ export function validateSettings(raw) {
   if (!(Number.isInteger(+s.numModbus) && +s.numModbus >= 1 && +s.numModbus <= 8)) { e.push('numModbus must be 1..8'); }
   if (!(+s.idleTimeoutS >= 0)) { e.push('idleTimeoutS must be >= 0'); }
   if (!['zero', 'exception'].includes(s.unmapped)) { e.push('unmapped must be zero or exception'); }
+  if (!['merge', 'exception'].includes(s.partialWrite)) { e.push('partialWrite must be merge or exception'); }
   if (!['flags', 'dout', 'none'].includes(s.uopSource)) { e.push('uopSource must be flags, dout or none'); }
   if (s.doutMap && (typeof s.doutMap !== 'object' || Object.entries(s.doutMap).some(([k, v]) => !(+k >= 1 && +k <= 18 && +v >= 1 && +v <= 10000)))) { e.push('doutMap must map UI numbers 1..18 to DO numbers'); }
   if (!(+s.minPulseMs >= 0)) { e.push('minPulseMs must be >= 0'); }

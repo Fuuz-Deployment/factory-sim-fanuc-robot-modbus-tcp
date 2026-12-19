@@ -21,6 +21,8 @@
 import { encode, decode, formatWords, PRG_STATUS } from './fanuc.mjs';
 
 export class ModbusError extends Error { constructor(code, msg) { super(msg || 'exception ' + code); this.code = code; } }
+/* the register a rejection is about, for the rejected-write log */
+const at = (err, address) => Object.assign(err, { address });
 
 const POS_FIELDS = ['X', 'Y', 'Z', 'W', 'P', 'R'];
 const JOINTS = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6'];
@@ -97,9 +99,22 @@ export class AddressSpace {
       arr[e.idx] = b;
       pending.set(e.id, arr);
     });
-    for (const [id, v] of pending) { this.sim.write(id, v, 'client'); }
+    this._apply(pending);
     return pending.size;
   }
+
+  /* write every value of a checked request; if one still fails, put back the ones already written (all or none) */
+  _apply(pending) {
+    const done = [];
+    try {
+      for (const [id, v] of pending) { const prev = this._val(id); this.sim.write(id, v, 'client'); done.push([id, prev]); }
+    } catch (err) {
+      for (const [id, prev] of done.reverse()) { try { this.sim.write(id, prev, 'model'); } catch { /* best effort */ } }
+      throw new ModbusError(err.status === 403 || err.status === 404 ? 2 : 3, err.message);
+    }
+  }
+
+  partialStrict() { return this.settings.partialWrite === 'exception'; }
 
   /* ── words ── */
   readWords(table, start, qty) {
@@ -125,32 +140,38 @@ export class AddressSpace {
     return cache.get(key);
   }
 
+  /*
+   * Writes are all or none: group the words by target (tag element or ASG entry), overlay them on the current
+   * words, decode and check every value (a float must be finite: 03; with settings.partialWrite 'exception' a
+   * write covering only part of a multi-word value: 02), and only then write. Read-only targets stay ignored.
+   */
   writeWords(start, values) {
-    /* group consecutive words by target (tag element or ASG entry), overlay, decode, write */
     const groups = new Map();
     values.forEach((w, i) => {
       const addr = start + i;
       const e = this.words.holdingRegister.get(addr);
-      if (e) { const key = 't:' + e.id + '#' + e.idx; if (!groups.has(key)) { groups.set(key, { e, set: [] }); } groups.get(key).set.push([e.k, w]); return; }
+      if (e) { const key = 't:' + e.id + '#' + e.idx; if (!groups.has(key)) { groups.set(key, { e, set: [], first: addr }); } groups.get(key).set.push([e.k, w]); return; }
       const a = this.asg.find(x => addr >= x.from && addr <= x.to);
-      if (a) { const key = 'a:' + a.from; if (!groups.has(key)) { groups.set(key, { a, set: [] }); } groups.get(key).set.push([addr - a.from, w]); return; }
-      if (this.strict()) { throw new ModbusError(2, `holding register ${addr} is not mapped`); }
+      if (a) { const key = 'a:' + a.from; if (!groups.has(key)) { groups.set(key, { a, set: [], first: addr }); } groups.get(key).set.push([addr - a.from, w]); return; }
+      if (this.strict()) { throw at(new ModbusError(2, `holding register ${addr} is not mapped`), addr); }
     });
-    const pendingArrays = new Map();
+    const pending = new Map();
     for (const g of groups.values()) {
       if (g.e) {
         const tag = this.sim.tag(g.e.id);
         if (!tag?.writable) { continue; }
+        if (this.partialStrict() && g.set.length < g.e.w) { throw at(new ModbusError(2, `${g.e.id} spans ${g.e.w} registers; a write must cover all of them`), g.first); }
         const cur = encode(g.e.fmt, this._elem(g.e.id, g.e.idx), { lowFirst: this.lowFirst(), words: g.e.words, scale: g.e.scale });
         for (const [k, w] of g.set) { cur[k] = w; }
         const v = decode(g.e.fmt, cur, { lowFirst: this.lowFirst(), scale: g.e.scale });
-        if (g.e.idx < 0) { this.sim.write(g.e.id, v, 'client'); }
-        else { const arr = pendingArrays.get(g.e.id) || [...this._val(g.e.id)]; arr[g.e.idx] = v; pendingArrays.set(g.e.id, arr); }
+        if (typeof v === 'number' && !Number.isFinite(v) && tag.dataType !== 'bool') { throw at(new ModbusError(3, `${g.e.id}: not a finite number`), g.first); }
+        if (g.e.idx < 0) { pending.set(g.e.id, v); }
+        else { const arr = pending.get(g.e.id) || [...this._val(g.e.id)]; arr[g.e.idx] = v; pending.set(g.e.id, arr); }
       } else {
-        this.writeAsg(g.a, g.set, pendingArrays);
+        this.writeAsg(g.a, g.set, pending, g.first);
       }
     }
-    for (const [id, v] of pendingArrays) { this.sim.write(id, v, 'client'); }
+    this._apply(pending);
   }
 
   /* ── $SNPX_ASG variables ── */
@@ -189,8 +210,9 @@ export class AddressSpace {
     return out;
   }
 
-  /* writes to $SNPX_ASG areas: R[] and PR[] and scalar variables; POS[0], PRG[], ALM[] are read-only and ignored */
-  writeAsg(a, set, pendingArrays) {
+  /* writes to $SNPX_ASG areas: R[] and PR[] and scalar variables; POS[0], PRG[], ALM[] are read-only and ignored.
+     New values go into `pending` (id -> value), written by writeWords once the whole request has been checked. */
+  writeAsg(a, set, pendingArrays, first = a.from) {
     const lf = this.lowFirst();
     const v = a.v;
     const scale = a.mult === 0 ? 1 : a.mult;
@@ -198,22 +220,26 @@ export class AddressSpace {
     for (const [k, w] of set) { cur[k] = w & 0xFFFF; }
     const touched = new Set(set.map(([k]) => k));
     const arrOf = name => { const id = this.vars.get(name); if (!id || !this.sim.tag(id)?.writable) { return null; } if (!pendingArrays.has(id)) { pendingArrays.set(id, [...this._val(id)]); } return pendingArrays.get(id); };
+    /* a two-word value (offsets o, o + 1) touched in one word only: refused with partialWrite 'exception' */
+    const pair = o => { if (this.partialStrict() && touched.has(o) !== touched.has(o + 1)) { throw at(new ModbusError(2, `${a.varName}: a write must cover both words of a 32-bit value`), first); } };
+    const finite = (x, what) => { if (!Number.isFinite(x)) { throw at(new ModbusError(3, `${what}: not a finite number`), first); } return x; };
     switch (v.kind) {
       case 'R16': { const r = arrOf('R'); if (!r) { return; } for (const k of touched) { const i = v.start - 1 + k; if (i < r.length) { r[i] = decode('int16', [cur[k]], { scale }); } } return; }
       case 'R32': {
         const r = arrOf('R'); if (!r) { return; }
         for (const reg of new Set([...touched].map(k => k >> 1))) {
           const i = v.start - 1 + reg; if (i >= r.length) { continue; }
-          const pair = [cur[reg * 2], cur[reg * 2 + 1]];
-          r[i] = a.mult === 0 ? decode('float32', pair, { lowFirst: lf }) : decode('int32', pair, { lowFirst: lf, scale });
+          pair(reg * 2);
+          const words = [cur[reg * 2], cur[reg * 2 + 1]];
+          r[i] = finite(a.mult === 0 ? decode('float32', words, { lowFirst: lf }) : decode('int32', words, { lowFirst: lf, scale }), `R[${i + 1}]`);
         }
         return;
       }
       case 'PR': {
         for (let rec = 0; rec * 50 < cur.length; rec++) {
           const pr = arrOf(`PR[${v.start + rec}]`); if (!pr) { continue; }
-          for (let f = 0; f < 6; f++) { if (touched.has(rec * 50 + f * 2) || touched.has(rec * 50 + f * 2 + 1)) { pr[f] = decode('float32', [cur[rec * 50 + f * 2], cur[rec * 50 + f * 2 + 1]], { lowFirst: lf }); } }
-          for (let j = 0; j < 6; j++) { const o = rec * 50 + 26 + j * 2; if (touched.has(o) || touched.has(o + 1)) { pr[6 + j] = decode('float32', [cur[o], cur[o + 1]], { lowFirst: lf }); } }
+          for (let f = 0; f < 6; f++) { const o = rec * 50 + f * 2; if (touched.has(o) || touched.has(o + 1)) { pair(o); pr[f] = finite(decode('float32', [cur[o], cur[o + 1]], { lowFirst: lf }), `PR[${v.start + rec}]`); } }
+          for (let j = 0; j < 6; j++) { const o = rec * 50 + 26 + j * 2; if (touched.has(o) || touched.has(o + 1)) { pair(o); pr[6 + j] = finite(decode('float32', [cur[o], cur[o + 1]], { lowFirst: lf }), `PR[${v.start + rec}]`); } }
         }
         return;
       }
@@ -222,11 +248,13 @@ export class AddressSpace {
         const tag = id && this.sim.tag(id);
         if (!tag?.writable) { return; }
         let val;
-        if (tag.dataType === 'string') { val = decode('string', cur); }
-        else if (a.mult === 0) { val = decode('float32', cur.slice(0, 2), { lowFirst: lf }); }
+        if (tag.dataType === 'string') {
+          if (this.partialStrict() && touched.size < cur.length) { throw at(new ModbusError(2, `${a.varName}: a write must cover all ${cur.length} words of the string`), first); }
+          val = decode('string', cur);
+        } else if (a.mult === 0) { pair(0); val = finite(decode('float32', cur.slice(0, 2), { lowFirst: lf }), a.varName); }
         else if (cur.length === 1) { val = decode('int16', cur, { scale }); }
-        else { val = decode('int32', cur.slice(0, 2), { lowFirst: lf, scale }); }
-        this.sim.write(id, val, 'client');
+        else { pair(0); val = decode('int32', cur.slice(0, 2), { lowFirst: lf, scale }); }
+        pendingArrays.set(id, val);
         return;
       }
       default: return;   /* POS / PRG / ALM: read-only */
